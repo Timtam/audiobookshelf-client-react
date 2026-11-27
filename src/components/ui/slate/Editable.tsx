@@ -48,12 +48,13 @@ interface EditableProps {
   editor: Editor
   disabled: boolean
   readOnly: boolean
+  dirty?: boolean
   placeholder?: string
   /** Id of the label that names the editor */
   labelId?: string
 }
 
-export const Editable = memo(({ editor, disabled, readOnly, placeholder, labelId }: EditableProps) => {
+export const Editable = memo(({ editor, disabled, readOnly, dirty = false, placeholder, labelId }: EditableProps) => {
   const { openModal } = useLinkModalContext()
   const editableRef = useRef<HTMLDivElement>(null)
   const [isMounted, setIsMounted] = useState(false)
@@ -218,7 +219,7 @@ export const Editable = memo(({ editor, disabled, readOnly, placeholder, labelId
   // Render a placeholder during SSR to prevent hydration mismatches
   if (!isMounted) {
     return (
-      <InputWrapper size="auto" className="px-1 py-1" readOnly={readOnly} disabled={disabled}>
+      <InputWrapper size="auto" className="px-1 py-1" readOnly={readOnly} disabled={disabled} dirty={dirty}>
         <div
           className={editableClass}
           style={{ minHeight: '104px' }} // Match the min-h-26 (26 * 4px = 104px)
@@ -228,7 +229,7 @@ export const Editable = memo(({ editor, disabled, readOnly, placeholder, labelId
   }
 
   return (
-    <InputWrapper size="auto" className="px-1 py-1" readOnly={readOnly} disabled={disabled} inputRef={editableRef}>
+    <InputWrapper size="auto" className="px-1 py-1" readOnly={readOnly} disabled={disabled} dirty={dirty} inputRef={editableRef}>
       <SlateEditable
         ref={editableRef}
         className={editableClass}
