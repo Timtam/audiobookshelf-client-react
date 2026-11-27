@@ -6,6 +6,7 @@ import { VOLUME_HOTKEY_STEP } from '@/hooks/useAudioPlayerHotkeys'
 import { usePrimaryInputCanHover } from '@/hooks/useMediaQuery'
 import { useOverlayHistory } from '@/hooks/useOverlayHistory'
 import type { PlayerHandler } from '@/hooks/usePlayerHandler'
+import { usePlayerPopoverFocus } from '@/hooks/usePlayerPopoverFocus'
 import { usePlayerSecondaryPopoverDismiss } from '@/hooks/usePlayerSecondaryPopoverDismiss'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { mergeClasses } from '@/lib/merge-classes'
@@ -35,6 +36,8 @@ export default function VolumeControl({ playerHandler, onOpenChange, triggerClas
   const hideTimeoutRef = useRef<number | null>(null)
   const volumeRef = useRef(volume)
   volumeRef.current = volume
+
+  const { focusWhenShown, returnFocus, trapTab } = usePlayerPopoverFocus(triggerRef, popoverRef, isPositioned)
 
   // Get the appropriate volume icon based on current level
   const getVolumeIcon = useCallback(() => {
@@ -119,8 +122,9 @@ export default function VolumeControl({ playerHandler, onOpenChange, triggerClas
 
   const closePopover = useCallback(() => {
     clearHideTimeout()
+    returnFocus()
     setIsOpen(false)
-  }, [clearHideTimeout])
+  }, [clearHideTimeout, returnFocus])
 
   // Touch: dismiss popover when tapping outside
   useEffect(() => {
@@ -251,8 +255,9 @@ export default function VolumeControl({ playerHandler, onOpenChange, triggerClas
       toggleMute()
       return
     }
+    if (!isOpen) focusWhenShown()
     setIsOpen((prev) => !prev)
-  }, [primaryInputCanHover, toggleMute])
+  }, [focusWhenShown, isOpen, primaryInputCanHover, toggleMute])
 
   const handleTriggerMouseDown = useCallback(
     (e: React.MouseEvent) => {
@@ -303,6 +308,7 @@ export default function VolumeControl({ playerHandler, onOpenChange, triggerClas
       ref={popoverRef}
       id={`${widgetId}-popover`}
       role="dialog"
+      aria-label={t('LabelVolume')}
       style={{
         ...floatingStyles,
         visibility: isPositioned ? 'visible' : 'hidden'
@@ -310,6 +316,7 @@ export default function VolumeControl({ playerHandler, onOpenChange, triggerClas
       className={mergeClasses('flex flex-col items-center', PLAYER_OVERLAY_Z_CLASS)}
       onMouseEnter={primaryInputCanHover ? openPopover : undefined}
       onMouseLeave={primaryInputCanHover ? closePopoverSoon : undefined}
+      onKeyDown={trapTab}
     >
       {/* Main popover content with background */}
       <div className="bg-background flex flex-col items-center rounded-lg px-1 py-3 shadow-lg" style={{ marginBottom: -8 }}>
@@ -392,11 +399,11 @@ export default function VolumeControl({ playerHandler, onOpenChange, triggerClas
         onBlur={handleWidgetBlur}
         onKeyDown={handleVolumeKeyDown}
         ariaLabel={t('LabelVolume')}
-        aria-expanded={isOpen}
-        aria-controls={`${widgetId}-popover`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={volumePercentage}
+        // With a pointer that hovers, a click mutes and the arrow keys set the volume here: the button is the
+        // slider. Otherwise it opens the popover that has the slider.
+        {...(primaryInputCanHover
+          ? { role: 'slider', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': volumePercentage, 'aria-valuetext': `${volumePercentage}%` }
+          : { 'aria-expanded': isOpen, 'aria-controls': `${widgetId}-popover` })}
       >
         {getVolumeIcon()}
       </IconBtn>
