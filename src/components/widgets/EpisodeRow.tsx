@@ -162,10 +162,11 @@ export default function EpisodeRow({
       onMouseEnter={() => setIsHovering(true)}
       onMouseLeave={() => setIsHovering(false)}
     >
-      <div className="flex h-full flex-col rounded-sm" onClick={handleRowClick}>
+      {/* Screen readers open the episode with the title button, so the row is not exposed to them as clickable */}
+      <div className="flex h-full flex-col rounded-sm" role="presentation" onClick={handleRowClick}>
         <div className="flex min-h-0 w-full flex-1">
           <div className="flex min-w-0 grow flex-col justify-start">
-            <div dir="auto" className="relative flex h-10 w-full shrink-0 items-center pe-2 wrap-break-word whitespace-normal">
+            <div dir="auto" className="relative flex h-10 w-full shrink-0 items-center pe-2 wrap-break-word whitespace-normal" role="heading" aria-level={3}>
               <button
                 id={`btn-episode-${episode.id}`}
                 type="button"
@@ -185,6 +186,7 @@ export default function EpisodeRow({
               <div
                 dir="auto"
                 className="text-foreground-muted line-clamp-2 w-full text-sm leading-snug wrap-break-word whitespace-normal"
+                role="presentation"
                 dangerouslySetInnerHTML={{ __html: descriptionHtml }}
                 onClick={(e) => {
                   if ((e.target as HTMLElement).tagName.toLowerCase() === 'a') {

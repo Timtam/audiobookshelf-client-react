@@ -127,7 +127,7 @@ export default function PodcastDownloadQueueTable({ queue }: PodcastDownloadQueu
   return (
     <div className="my-2 w-full min-w-0">
       <div className="bg-primary flex w-full items-center px-4 py-2 md:px-6">
-        <p className="pe-2 md:pe-4">{t('HeaderDownloadQueue')}</p>
+        <h2 className="pe-2 md:pe-4">{t('HeaderDownloadQueue')}</h2>
         <div className="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 md:h-7 md:w-7">
           <span className="font-mono text-sm">{queue.length}</span>
         </div>

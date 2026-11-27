@@ -26,12 +26,12 @@ export default function CurrentDownloadRow({ episode }: CurrentDownloadRowProps)
   return (
     <div className="relative flex py-5">
       <div className="hidden shrink-0 md:block">
-        <PreviewCover src={coverSrc} width={96} bookCoverAspectRatio={bookCoverAspectRatio} showResolution={false} />
+        <PreviewCover src={coverSrc} width={96} bookCoverAspectRatio={bookCoverAspectRatio} showResolution={false} alt="" />
       </div>
 
       <div className="max-w-2xl grow ps-4">
         <div className="mb-2 flex md:hidden">
-          <PreviewCover src={coverSrc} width={48} bookCoverAspectRatio={bookCoverAspectRatio} showResolution={false} />
+          <PreviewCover src={coverSrc} width={48} bookCoverAspectRatio={bookCoverAspectRatio} showResolution={false} alt="" />
           <div className="grow px-2">
             <div className="flex items-center">
               <Link href={itemHref} className="text-foreground-muted hover:text-foreground link-underline text-sm">

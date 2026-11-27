@@ -38,6 +38,7 @@ export default function EpisodesFilterSelect({ value, onChange, disabled, classN
         size="small"
         className="text-xs [&_button]:text-xs"
         displayText={currentLabel}
+        ariaLabel={t('LabelFilter')}
         disabled={disabled}
         rightIcon={
           <span className="material-symbols text-xl" aria-hidden="true">

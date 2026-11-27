@@ -72,6 +72,7 @@ export default function EpisodesSortSelect({ sortBy, sortDesc, onChange, disable
         className="text-xs [&_button]:text-xs"
         highlightSelected={true}
         menuMaxHeight="none"
+        ariaLabel={t('LabelSortBy')}
         disabled={disabled}
       />
     </div>

@@ -20,7 +20,7 @@ export default function DownloadQueueClient({ initialQueue, initialCurrentDownlo
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-4">
-      <p className="mb-2 text-xl font-semibold md:px-0">{t('HeaderCurrentDownloads')}</p>
+      <h1 className="mb-2 text-xl font-semibold md:px-0">{t('HeaderCurrentDownloads')}</h1>
       {!episodesDownloading.length && <p className="py-4 text-lg md:px-0">{t('MessageNoDownloadsInProgress')}</p>}
       {episodesDownloading.map((episode) => (
         <CurrentDownloadRow key={episode.id} episode={episode} />

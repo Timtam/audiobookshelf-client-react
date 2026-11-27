@@ -16,6 +16,8 @@ interface PreviewCoverProps {
   forceErrorState?: boolean // For testing purposes
   onClick?: () => void
   fill?: boolean
+  /** Alternative text of the image. Empty where the cover only decorates what is named next to it. */
+  alt?: string
 }
 
 export default function PreviewCover({
@@ -25,7 +27,8 @@ export default function PreviewCover({
   showResolution = true,
   forceErrorState = false,
   onClick,
-  fill = false
+  fill = false,
+  alt
 }: PreviewCoverProps) {
   const libraryBookCoverAspectRatio = useBookCoverAspectRatio()
   const bookCoverAspectRatio = bookCoverAspectRatioProp ?? libraryBookCoverAspectRatio
@@ -160,7 +163,7 @@ export default function PreviewCover({
           src={displaySrc}
           onError={imageError}
           onLoad={imageLoaded}
-          alt={t('LabelCoverPreview')}
+          alt={alt ?? t('LabelCoverPreview')}
           fill
           unoptimized
           className={mergeClasses(showCoverBg ? 'object-contain' : 'object-fill')}
