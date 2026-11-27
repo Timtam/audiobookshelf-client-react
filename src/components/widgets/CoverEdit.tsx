@@ -273,7 +273,7 @@ export default function CoverEdit({ libraryItem }: CoverEditProps) {
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {userCanUpload && (
-              <FileInput size="small" onChange={fileUploadSelected} className="shrink-0">
+              <FileInput size="small" ariaLabel={t('ButtonUploadCover')} onChange={fileUploadSelected} className="shrink-0">
                 {t('ButtonUploadCover')}
               </FileInput>
             )}
