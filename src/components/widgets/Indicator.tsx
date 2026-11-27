@@ -14,7 +14,8 @@ interface IndicatorProps {
   position?: 'top' | 'bottom' | 'left' | 'right'
 }
 
-const Indicator = ({ tooltipText, children, className, ariaLabel, role = 'note', position = 'top' }: IndicatorProps) => {
+// An image by default: with another role a screen reader reads the glyph name of an icon instead of its label, and nothing for an svg
+const Indicator = ({ tooltipText, children, className, ariaLabel, role = 'img', position = 'top' }: IndicatorProps) => {
   const effectiveAriaLabel = ariaLabel || tooltipText
   const primaryInputCanHover = usePrimaryInputCanHover()
 

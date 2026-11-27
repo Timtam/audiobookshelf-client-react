@@ -4,6 +4,7 @@ import { PLAYER_OVERLAY_Z_CLASS } from '@/components/player/playerShellClasses'
 import ButtonBase from '@/components/ui/ButtonBase'
 import { useOverlayHistory } from '@/hooks/useOverlayHistory'
 import type { PlayerHandler } from '@/hooks/usePlayerHandler'
+import { usePlayerPopoverFocus } from '@/hooks/usePlayerPopoverFocus'
 import { usePlayerSecondaryPopoverDismiss } from '@/hooks/usePlayerSecondaryPopoverDismiss'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { mergeClasses } from '@/lib/merge-classes'
@@ -36,6 +37,13 @@ export default function PlaybackRateWidget({ playerHandler, onOpenChange, trigge
   const popoverRef = useRef<HTMLDivElement>(null)
   const arrowRef = useRef<HTMLDivElement>(null)
 
+  const { focusWhenShown, returnFocus, trapTab } = usePlayerPopoverFocus(triggerRef, popoverRef, isPositioned)
+
+  const close = useCallback(() => {
+    returnFocus()
+    setIsOpen(false)
+  }, [returnFocus])
+
   // Format the playback rate based on increment setting
   const formatRate = useCallback(
     (rate: number): string => {
@@ -60,7 +68,7 @@ export default function PlaybackRateWidget({ playerHandler, onOpenChange, trigge
   }, [isOpen, onOpenChange])
 
   usePlayerSecondaryPopoverDismiss(setIsOpen)
-  useOverlayHistory(isOpen, () => setIsOpen(false))
+  useOverlayHistory(isOpen, close)
 
   // Floating UI positioning
   const middleware = useMemo(() => [offset(8), shift({ padding: 8 }), flip({ fallbackAxisSideDirection: 'start' }), arrowMw({ element: arrowRef })], [])
@@ -131,19 +139,24 @@ export default function PlaybackRateWidget({ playerHandler, onOpenChange, trigge
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopPropagation()
-      setIsOpen(false)
+      close()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isOpen])
+  }, [isOpen, close])
 
   const toggleOpen = () => {
-    setIsOpen((prev) => !prev)
+    if (isOpen) {
+      close()
+    } else {
+      focusWhenShown()
+      setIsOpen(true)
+    }
   }
 
   const handlePresetClick = (rate: number) => {
     setPlaybackRate(rate)
-    setIsOpen(false)
+    close()
   }
 
   const handleIncrement = () => {
@@ -194,11 +207,13 @@ export default function PlaybackRateWidget({ playerHandler, onOpenChange, trigge
       ref={popoverRef}
       id={`${widgetId}-popover`}
       role="dialog"
+      aria-labelledby={`${widgetId}-trigger`}
       style={{
         ...floatingStyles,
         visibility: isPositioned ? 'visible' : 'hidden'
       }}
       className={mergeClasses('bg-background rounded-lg p-2 shadow-lg', PLAYER_OVERLAY_Z_CLASS)}
+      onKeyDown={trapTab}
     >
       {/* Preset buttons row */}
       <div className="mb-2 flex gap-0">
@@ -206,6 +221,7 @@ export default function PlaybackRateWidget({ playerHandler, onOpenChange, trigge
           <button
             key={rate}
             type="button"
+            aria-pressed={playbackRate === rate}
             onClick={() => handlePresetClick(rate)}
             className={mergeClasses(
               'px-3 py-1.5 text-sm font-medium transition-colors',
@@ -229,8 +245,8 @@ export default function PlaybackRateWidget({ playerHandler, onOpenChange, trigge
           remove
         </IconBtn>
 
-        {/* Current rate display */}
-        <div className="text-foreground flex min-w-[100px] flex-1 items-center justify-center text-3xl font-semibold tabular-nums">
+        {/* Current rate display, announced when the buttons next to it change the rate */}
+        <div aria-live="polite" className="text-foreground flex min-w-[100px] flex-1 items-center justify-center text-3xl font-semibold tabular-nums">
           {formatRate(playbackRate)}x
         </div>
 
@@ -250,6 +266,7 @@ export default function PlaybackRateWidget({ playerHandler, onOpenChange, trigge
       {/* toggle widget button showing current playback rate */}
       <ButtonBase
         ref={triggerRef}
+        id={`${widgetId}-trigger`}
         size="custom"
         borderless
         className={mergeClasses('min-w-9 px-0.5 text-sm font-medium tabular-nums sm:min-w-10 sm:px-1 sm:text-base', triggerClassName)}

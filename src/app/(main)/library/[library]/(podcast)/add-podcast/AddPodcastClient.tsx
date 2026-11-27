@@ -235,6 +235,7 @@ export default function AddPodcastClient() {
         </form>
         <FileInput
           accept=".opml, .txt"
+          ariaLabel={t('ButtonUploadOPMLFile')}
           className={mergeClasses('ms-2 shrink-0', formDisabled && 'pointer-events-none opacity-50')}
           onChange={(file) => void handleOpmlFileUpload(file)}
         >

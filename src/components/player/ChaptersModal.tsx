@@ -53,6 +53,7 @@ const ChapterRow = memo(function ChapterRow({ chapter, isCurrentChapter, isListe
         isCurrentChapter && 'bg-button-selected-bg'
       )}
       data-current={isCurrentChapter}
+      aria-current={isCurrentChapter || undefined}
     >
       <div
         className={mergeClasses(
@@ -108,6 +109,12 @@ export default function ChaptersModal({ isOpen, playerHandler, zIndexClass, onCl
       })
     }
   }, [isOpen, currentChapter])
+
+  // The keyboard and a screen reader start at the current chapter as well, not at the top of the list
+  useEffect(() => {
+    if (!isOpen) return
+    requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>('[data-current="true"]')?.focus())
+  }, [isOpen])
 
   const handleSeek = useCallback(
     (time: number) => {

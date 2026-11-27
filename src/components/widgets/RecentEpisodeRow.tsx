@@ -116,14 +116,15 @@ export default function RecentEpisodeRow({ episode, episodeIndex, episodes }: Re
   const itemHref = `/library/${episode.libraryId}/item/${episode.libraryItemId}`
 
   return (
-    <div className="relative flex min-w-0 cursor-pointer py-5" onClick={handleRowClick}>
+    // Screen readers open the episode with the title button, so the row is not exposed to them as clickable
+    <div className="relative flex min-w-0 cursor-pointer py-5" role="presentation" onClick={handleRowClick}>
       <div className="hidden shrink-0 md:block">
-        <PreviewCover src={coverSrc} width={96} bookCoverAspectRatio={bookCoverAspectRatio} showResolution={false} />
+        <PreviewCover src={coverSrc} width={96} bookCoverAspectRatio={bookCoverAspectRatio} showResolution={false} alt="" />
       </div>
 
       <div className="w-full min-w-0 grow md:max-w-2xl md:ps-4">
         <div className="mb-2 flex min-w-0 md:hidden">
-          <PreviewCover src={coverSrc} width={48} bookCoverAspectRatio={bookCoverAspectRatio} showResolution={false} />
+          <PreviewCover src={coverSrc} width={48} bookCoverAspectRatio={bookCoverAspectRatio} showResolution={false} alt="" />
           <div className="min-w-0 flex-1 px-2">
             <div className="flex min-w-0 items-center gap-1" role="presentation" onClick={(e) => e.stopPropagation()}>
               <Link href={itemHref} className="text-foreground-muted hover:text-foreground link-underline min-w-0 flex-1 text-sm wrap-break-word">
@@ -153,7 +154,7 @@ export default function RecentEpisodeRow({ episode, episodeIndex, episodes }: Re
           </div>
         )}
 
-        <div dir="auto" className="mb-2 flex min-w-0 items-start gap-1">
+        <div dir="auto" className="mb-2 flex min-w-0 items-start gap-1" role="heading" aria-level={2}>
           <button
             type="button"
             disabled={isPending}
@@ -173,6 +174,7 @@ export default function RecentEpisodeRow({ episode, episodeIndex, episodes }: Re
           <div
             dir="auto"
             className="text-foreground-muted mb-4 line-clamp-4 min-w-0 text-sm wrap-break-word **:wrap-break-word"
+            role="presentation"
             dangerouslySetInnerHTML={{ __html: descriptionHtml }}
             onClick={(e) => {
               if ((e.target as HTMLElement).tagName.toLowerCase() === 'a') {
