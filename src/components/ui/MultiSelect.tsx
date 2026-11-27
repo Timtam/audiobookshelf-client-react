@@ -20,6 +20,7 @@ export interface MultiSelectProps<T = string> {
   items: MultiSelectItem<string>[]
   label?: string
   disabled?: boolean
+  dirty?: boolean
   showEdit?: boolean
   showInput?: boolean
   allowNew?: boolean
@@ -57,6 +58,7 @@ export function MultiSelect<T = string>({
   items,
   label,
   disabled = false,
+  dirty = false,
   showEdit = false,
   showInput = true,
   allowNew = true,
@@ -574,7 +576,7 @@ export function MultiSelect<T = string>({
       )}
       <div ref={wrapperRef} className="relative">
         {/* The click handler is on the wrapper and not on the list, because a screen reader announces a list with a click handler as clickable */}
-        <InputWrapper disabled={disabled} inputRef={inputRef} size="auto" className="min-h-10" onClick={handleInputWrapperClick}>
+        <InputWrapper disabled={disabled} dirty={dirty} inputRef={inputRef} size="auto" className="min-h-10" onClick={handleInputWrapperClick}>
           <div
             ref={inputWrapperRef}
             role="list"
