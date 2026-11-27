@@ -193,10 +193,11 @@ export default function PlayerShell({ playerHandler, streamLibraryItem, metadata
       className={layoutClass(SHELL, layout)}
       style={shellStyle}
       data-cy="player-shell"
-      role={!isMini ? 'dialog' : undefined}
+      role={!isMini ? 'dialog' : 'region'}
       aria-modal={!isMini ? true : undefined}
-      aria-label={!isMini ? metadata.displayTitle : undefined}
-      onClick={isMini ? handleMiniBackgroundClick : undefined}
+      aria-label={!isMini ? metadata.displayTitle : t('LabelMediaPlayer')}
+      // In the capture phase, so that React does not mark the player as clickable for screen readers, which have the expand button
+      onClickCapture={isMini ? handleMiniBackgroundClick : undefined}
     >
       {showAccentBackdrop && <div aria-hidden className="player-cover-accent-backdrop pointer-events-none absolute inset-0 z-0" />}
 
