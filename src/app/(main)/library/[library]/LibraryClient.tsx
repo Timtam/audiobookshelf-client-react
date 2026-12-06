@@ -11,8 +11,10 @@ import { useLibrary } from '@/contexts/LibraryContext'
 import { useSocketEvent } from '@/contexts/SocketContext'
 import { useUser } from '@/contexts/UserContext'
 import { useLibraryItemUpdated } from '@/hooks/useLibraryItemUpdated'
+import { useThrottledAsyncTask } from '@/hooks/useThrottledAsyncTask'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { applyLibraryItemUpdateToShelves } from '@/lib/libraryItemUpdatedUtils'
+import type { UserMediaProgress } from '@/lib/mediaProgress'
 import {
   applyAuthorAddedToNewestAuthorsShelf,
   applyAuthorRemovalToShelves,
@@ -32,13 +34,13 @@ import {
   LibraryItem,
   LibraryItemRemovedPayload,
   MediaItemShare,
-  MediaProgress,
   PersonalizedShelf,
   PersonalizedShelfType,
   RssFeed,
   Series,
   isPersonalizedSeriesRef
 } from '@/types/api'
+import type { TranslationKey } from '@/types/translations'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { requestScanLibrary } from '../../settings/libraries/actions'
 import LibraryEmptyState from './LibraryEmptyState'
@@ -48,12 +50,18 @@ interface LibraryClientProps {
   libraryItemCount: number
 }
 
+const CONTINUE_SHELF_IDS = ['continue-listening', 'continue-reading']
+/** Delay before running a shelf refetch so rapid socket bursts coalesce into one request. */
+const REFETCH_QUIET_MS = 300
+/** Minimum cooldown after a shelf refetch completes before another refetch runs. */
+const REFETCH_COOLDOWN_MS = 3000
+
 /**
  * On user updated socket event, update shelves for continue listening and continue series
  */
 function applyUserUpdatedToShelves(
   shelves: PersonalizedShelf[],
-  mediaProgress: MediaProgress[],
+  userMediaProgress: UserMediaProgress,
   seriesHideFromContinueListening: string[]
 ): PersonalizedShelf[] {
   let changed = false
@@ -77,33 +85,28 @@ function applyUserUpdatedToShelves(
     })
   }
 
-  const mediaProgressToHide = mediaProgress.filter((mp) => mp.hideFromContinueListening)
-  if (mediaProgressToHide.length) {
-    for (const shelfId of ['continue-listening', 'continue-reading'] as const) {
-      nextShelves = nextShelves.map((shelf) => {
-        if (shelf.id !== shelfId) return shelf
+  nextShelves = nextShelves.map((shelf) => {
+    if (!CONTINUE_SHELF_IDS.includes(shelf.id)) return shelf
 
-        if (shelf.type === 'book' || shelf.type === 'podcast') {
-          const nextEntities = (shelf.entities as LibraryItem[]).filter((entity) => !mediaProgressToHide.some((mp) => mp.libraryItemId === entity.id))
-          if (nextEntities.length === shelf.entities.length) return shelf
-          changed = true
-          return { ...shelf, entities: nextEntities }
-        }
-
-        if (shelf.type === 'episode') {
-          const nextEntities = (shelf.entities as LibraryItem[]).filter((entity) => {
-            if (!entity.recentEpisode) return true
-            return !mediaProgressToHide.some((mp) => mp.libraryItemId === entity.id && mp.episodeId === entity.recentEpisode?.id)
-          })
-          if (nextEntities.length === shelf.entities.length) return shelf
-          changed = true
-          return { ...shelf, entities: nextEntities }
-        }
-
-        return shelf
-      })
+    if (shelf.type === 'book' || shelf.type === 'podcast') {
+      const nextEntities = (shelf.entities as LibraryItem[]).filter((entity) => !userMediaProgress.getForLibraryItem(entity.id)?.hideFromContinueListening)
+      if (nextEntities.length === shelf.entities.length) return shelf
+      changed = true
+      return { ...shelf, entities: nextEntities }
     }
-  }
+
+    if (shelf.type === 'episode') {
+      const nextEntities = (shelf.entities as LibraryItem[]).filter((entity) => {
+        if (!entity.recentEpisode) return true
+        return !userMediaProgress.getForLibraryItem(entity.id, entity.recentEpisode.id)?.hideFromContinueListening
+      })
+      if (nextEntities.length === shelf.entities.length) return shelf
+      changed = true
+      return { ...shelf, entities: nextEntities }
+    }
+
+    return shelf
+  })
 
   return changed ? prunePersonalizedShelves(nextShelves) : shelves
 }
@@ -112,7 +115,7 @@ export default function LibraryClient({ personalized, libraryItemCount: libraryI
   const t = useTypeSafeTranslations()
   const [, startScanTransition] = useTransition()
   const { sizeMultiplier } = useCardSize()
-  const { user, serverSettings, ereaderDevices, userIsAdminOrUp, getMediaItemProgress } = useUser()
+  const { user, userMediaProgress, serverSettings, ereaderDevices, userIsAdminOrUp } = useUser()
   const { library, showSubtitles, updateSetting, setContextMenuItems, setContextMenuActionHandler, homeBookshelfView } = useLibrary()
 
   const [shelves, setShelves] = useState(personalized)
@@ -221,15 +224,19 @@ export default function LibraryClient({ personalized, libraryItemCount: libraryI
   const shelvesRef = useRef(shelves)
   shelvesRef.current = shelves
 
-  const refetchPersonalizedShelves = useCallback(() => {
-    void fetchLibraryPersonalizedAction(library.id)
-      .then((nextShelves) => {
+  const refetchPersonalizedShelves = useThrottledAsyncTask({
+    quietMs: REFETCH_QUIET_MS,
+    cooldownMs: REFETCH_COOLDOWN_MS,
+    resetKey: library.id,
+    task: (isCurrent) =>
+      fetchLibraryPersonalizedAction(library.id).then((nextShelves) => {
+        if (!isCurrent()) return
         setShelves(nextShelves)
-      })
-      .catch((error) => {
-        console.error('Failed to fetch personalized shelves', error)
-      })
-  }, [library.id])
+      }),
+    onError: (error) => {
+      console.error('Failed to fetch personalized shelves', error)
+    }
+  })
 
   const handleItemRemoved = useCallback(
     (payload: LibraryItemRemovedPayload) => {
@@ -333,8 +340,8 @@ export default function LibraryClient({ personalized, libraryItemCount: libraryI
   useSocketEvent<RssFeed>('rss_feed_closed', handleRssFeedClosed)
 
   useEffect(() => {
-    setShelves((prev) => applyUserUpdatedToShelves(prev, user.mediaProgress, user.seriesHideFromContinueListening))
-  }, [user.mediaProgress, user.seriesHideFromContinueListening])
+    setShelves((prev) => applyUserUpdatedToShelves(prev, userMediaProgress, user.seriesHideFromContinueListening))
+  }, [userMediaProgress, user.seriesHideFromContinueListening])
 
   const handleToolbarMenuAction = useCallback(
     (action: string) => {
@@ -404,15 +411,15 @@ export default function LibraryClient({ personalized, libraryItemCount: libraryI
         const continueSeriesShelf = shelf.id === 'continue-series'
 
         return (
-          <Wrapper key={shelf.id} title={shelf.label}>
+          <Wrapper key={shelf.id} title={shelf.labelStringKey ? t(shelf.labelStringKey as TranslationKey) : shelf.label}>
             {shelf.entities.map((entity, entityIndex) => {
               if (shelf.type === 'book' || shelf.type === 'podcast' || shelf.type === 'episode') {
                 const libraryItem = entity as LibraryItem
                 const mediaProgress =
                   shelf.type === 'episode' && libraryItem.recentEpisode
-                    ? getMediaItemProgress(libraryItem.recentEpisode.id)
+                    ? userMediaProgress.getByMediaItemId(libraryItem.recentEpisode.id)
                     : libraryItem.media?.id
-                      ? getMediaItemProgress(libraryItem.media.id)
+                      ? userMediaProgress.getByMediaItemId(libraryItem.media.id)
                       : undefined
 
                 if (shelf.type === 'episode' && !libraryItem.recentEpisode) {
@@ -453,15 +460,6 @@ export default function LibraryClient({ personalized, libraryItemCount: libraryI
                 )
               } else if (shelf.type === 'series') {
                 const series = entity as Series
-                const libraryItems = series.books || []
-                const mediaItemProgressMap = new Map<string, MediaProgress>()
-                libraryItems.forEach((libraryItem) => {
-                  const mediaProgress = libraryItem.media?.id ? getMediaItemProgress(libraryItem.media.id) : undefined
-                  if (mediaProgress) {
-                    const key = mediaProgress.mediaItemId ?? libraryItem.media?.id
-                    if (key) mediaItemProgressMap.set(key, mediaProgress)
-                  }
-                })
                 return (
                   <div key={entity.id + '-' + shelf.id} className="mx-2e shrink-0">
                     <SeriesCard
@@ -469,7 +467,6 @@ export default function LibraryClient({ personalized, libraryItemCount: libraryI
                       libraryId={library.id}
                       bookshelfView={homeBookshelfView}
                       dateFormat={serverSettings?.dateFormat ?? 'MM/dd/yyyy'}
-                      mediaItemProgressMap={mediaItemProgressMap}
                     />
                   </div>
                 )

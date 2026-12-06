@@ -13,9 +13,13 @@ import {
   AuthorQuickMatchPayload,
   AuthorResponse,
   AuthorUpdateResponse,
+  BatchDeletePodcastEpisodesResponse,
   BatchGetLibraryItemsResponse,
+  BatchGetPodcastEpisodesItem,
+  BatchGetPodcastEpisodesResponse,
   BatchUpdateLibraryItemPayload,
   BatchUpdateLibraryItemsResponse,
+  BatchUpdatePodcastEpisodePayload,
   BookSearchResult,
   Chapter,
   Collection,
@@ -105,20 +109,14 @@ import {
 import { ApiError, NetworkError, UnauthorizedError } from './apiErrors'
 import { getBasePath, getSafeRedirectPath, withBasePath } from './basePath'
 import { isNextRedirectError } from './nextErrors'
+import { getServerBaseUrl, serverFetch } from './serverFetch'
 import { getUserDefaultUrlPath } from './userPermissions'
+
+export { getServerBaseUrl, serverFetch }
 
 const PUBLIC_ENDPOINTS = ['/status']
 const refreshTokenExpiry = parseInt(process.env.REFRESH_TOKEN_EXPIRY || '') || 7 * 24 * 60 * 60 // 7 days
 const accessTokenExpiry = parseInt(process.env.ACCESS_TOKEN_EXPIRY || '') || 12 * 60 * 60 // 12 hours
-
-export function getServerBaseUrl() {
-  let host = process.env.HOST || 'localhost'
-  if (host === '0.0.0.0') {
-    // Convert "all interfaces" address to localhost for internal API calls
-    host = 'localhost'
-  }
-  return `http://${host}:${process.env.PORT || '3333'}`
-}
 
 /**
  * Client-facing origin from request headers (protocol + host, no ROUTER_BASE_PATH).
@@ -240,7 +238,7 @@ export async function refreshSessionWithToken(refreshToken: string): Promise<Ses
   const baseUrl = getServerBaseUrl()
   let refreshResponse: Response
   try {
-    refreshResponse = await fetch(`${baseUrl}/auth/refresh`, {
+    refreshResponse = await serverFetch(`${baseUrl}/auth/refresh`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -411,7 +409,7 @@ export async function apiRequest<T = unknown>(endpoint: string, options: ApiRequ
       fetchHeaders.set('Authorization', `Bearer ${accessToken}`)
     }
 
-    let response = await fetch(url, {
+    let response = await serverFetch(url, {
       ...requestInit,
       headers: fetchHeaders
     })
@@ -422,7 +420,7 @@ export async function apiRequest<T = unknown>(endpoint: string, options: ApiRequ
       if (forwardRefreshToken && session.refreshToken) {
         fetchHeaders.set('x-refresh-token', session.refreshToken)
       }
-      response = await fetch(url, {
+      response = await serverFetch(url, {
         ...requestInit,
         headers: fetchHeaders
       })
@@ -1302,6 +1300,36 @@ export async function updatePodcastEpisode(libraryItemId: string, episodeId: str
   return apiRequest<PodcastLibraryItem>(`/api/podcasts/${libraryItemId}/episode/${episodeId}`, {
     method: 'PATCH',
     body: JSON.stringify(payload)
+  })
+}
+
+/**
+ * Fetch specific podcast episodes in a single batch request.
+ */
+export async function batchGetPodcastEpisodes(episodes: BatchGetPodcastEpisodesItem[]): Promise<BatchGetPodcastEpisodesResponse> {
+  return apiRequest<BatchGetPodcastEpisodesResponse>('/api/podcasts/episodes/batch/get', {
+    method: 'POST',
+    body: JSON.stringify({ episodes })
+  })
+}
+
+/**
+ * Batch update podcast episodes in a single request.
+ */
+export async function batchUpdatePodcastEpisodes(payload: BatchUpdatePodcastEpisodePayload[]): Promise<BatchUpdateLibraryItemsResponse> {
+  return apiRequest<BatchUpdateLibraryItemsResponse>('/api/podcasts/episodes/batch/update', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  })
+}
+
+/**
+ * Batch delete podcast episodes in a single request.
+ */
+export async function batchDeletePodcastEpisodes(episodes: BatchGetPodcastEpisodesItem[], hardDelete = false): Promise<BatchDeletePodcastEpisodesResponse> {
+  return apiRequest<BatchDeletePodcastEpisodesResponse>(`/api/podcasts/episodes/batch/delete?hard=${hardDelete ? '1' : '0'}`, {
+    method: 'POST',
+    body: JSON.stringify({ episodes })
   })
 }
 
