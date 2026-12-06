@@ -1,4 +1,4 @@
-import { redirectToLogin, refreshSessionWithToken, SessionRefreshResult, SessionRefreshTokens, setTokenCookies } from '@/lib/api'
+import { redirectToLogin, refreshSessionWithToken, serverFetch, SessionRefreshResult, SessionRefreshTokens, setTokenCookies } from '@/lib/api'
 import { isTokenExpired, shouldRefreshAccessToken } from '@/lib/jwt'
 import { getProxiedFileSecurityHeaders } from '@/lib/proxyFileSecurity'
 import { cookies } from 'next/headers'
@@ -151,13 +151,13 @@ function upstreamFetchWithAuth(accessToken: string, backendUrl: string, init?: R
   headers.set('Authorization', `Bearer ${accessToken}`)
   const streaming = isReadableStreamBody(init?.body)
   if (streaming) {
-    return fetch(backendUrl, {
+    return serverFetch(backendUrl, {
       ...init,
       headers,
       duplex: 'half'
-    } as RequestInit & { duplex: 'half' })
+    })
   }
-  return fetch(backendUrl, { ...init, headers })
+  return serverFetch(backendUrl, { ...init, headers })
 }
 
 async function toBackendProxyFetchResult(upstream: Response, refreshedTokens: SessionRefreshTokens | null): Promise<BackendProxyFetchResult> {
@@ -272,10 +272,11 @@ export async function proxyBackendStreamingResponse(
   request: NextRequest,
   cookieStore: CookieStore,
   backendUrl: string,
-  options: ProxyBackendStreamingOptions
+  options: ProxyBackendStreamingOptions,
+  init?: RequestInit
 ): Promise<NextResponse> {
   try {
-    const result = await fetchBackendWithCookieRefresh(backendUrl, cookieStore)
+    const result = await fetchBackendWithCookieRefresh(backendUrl, cookieStore, init)
     if (!result.ok) {
       return respondProxyFailure(request, result)
     }
@@ -321,12 +322,19 @@ export async function proxyBackendStreamingDownload(
   request: NextRequest,
   cookieStore: CookieStore,
   backendUrl: string,
-  options: ProxyBackendResponseOptions
+  options: ProxyBackendResponseOptions,
+  init?: RequestInit
 ): Promise<NextResponse> {
-  return proxyBackendStreamingResponse(request, cookieStore, backendUrl, {
-    ...options,
-    emptyBodyError: 'Backend returned empty download stream'
-  })
+  return proxyBackendStreamingResponse(
+    request,
+    cookieStore,
+    backendUrl,
+    {
+      ...options,
+      emptyBodyError: 'Backend returned empty download stream'
+    },
+    init
+  )
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import { useSocketEvent } from '@/contexts/SocketContext'
 import { getVisibleBookshelfPageRange, type VisibleBookshelfPageRangeInput } from '@/hooks/useBookshelfVirtualizer'
+import { useThrottledAsyncTask } from '@/hooks/useThrottledAsyncTask'
 import {
   Author,
   AuthorsNumBooksUpdatedPayload,
@@ -14,6 +15,11 @@ import {
   Playlist
 } from '@/types/api'
 import { type RefObject, useCallback, useLayoutEffect, useRef } from 'react'
+
+/** Delay before reconciling bookshelf pages so rapid socket bursts coalesce into one fetch. */
+const RECONCILE_QUIET_MS = 300
+/** Minimum cooldown after a bookshelf reconcile completes before another reconcile runs. */
+const RECONCILE_COOLDOWN_MS = 3000
 
 /** Like refs from `useRef` with a writable `current` (avoids deprecated `MutableRefObject` in newer `@types/react`). */
 type RefBox<T> = { current: T }
@@ -51,51 +57,8 @@ type BookshelfUpdaterRuntime = {
   runScrollClampAfterReconcile: (reconcileResult: { total: number } | null, layoutWhenStarted: BookshelfReconcileLayout) => void
 }
 
-function reconcileThenClamp(rt: BookshelfUpdaterRuntime, pageIndices: number[], changedIds?: Set<string>) {
-  if (!rt.bookshelfLayoutReady) return
-  if (rt.isRandomSort) return
-
-  const layout = rt.layoutForReconcileRef.current
-
-  const layoutWhenStarted = { ...layout }
-
-  void rt
-    .reconcilePagesAfterUpdate(pageIndices, changedIds)
-    .then((reconcileResult) => rt.runScrollClampAfterReconcile(reconcileResult, layoutWhenStarted))
-    .catch((err) => {
-      const error = err instanceof Error ? err : new Error(String(err))
-      console.error('useBookshelfUpdater: reconcile after update', error)
-    })
-}
-
 function isEntityOnBookshelf(layout: BookshelfReconcileLayout, entityId: string): boolean {
   return layout.items.some((entity) => entity?.id === entityId)
-}
-
-/**
- * After updates: always at least visible pages (sort/total may change even when payload ids are
- * not in the sparse list). When any payload id is on shelf, also refetch those pages and pass `changedIds`
- * so same-slot same-id cells get fresh refs (see useBookshelfData).
- */
-function reconcileUpdatedEntities(rt: BookshelfUpdaterRuntime, entities: { id: string }[]) {
-  const layout = rt.layoutForReconcileRef.current
-  const onShelf = entities.filter((e) => isEntityOnBookshelf(layout, e.id))
-  const changedIds = onShelf.length > 0 ? new Set(onShelf.map((e) => e.id)) : undefined
-  const pages = getPagesForReconcile(layout, changedIds)
-  if (pages.length === 0) return
-  reconcileThenClamp(rt, pages, changedIds)
-}
-
-/**
- * After add/remove: refetch visible pages only (total/order may change). Off-screen slots invalidate via
- * `pagesLoadedRef` when structure changes; they refetch on scroll. Omits `changedIds`; see useBookshelfData.
- */
-function reconcileVisiblePages(rt: BookshelfUpdaterRuntime) {
-  if (!rt.bookshelfLayoutReady) return
-  const layout = rt.layoutForReconcileRef.current
-  const pages = getPagesForReconcile(layout)
-  if (pages.length === 0) return
-  reconcileThenClamp(rt, pages)
 }
 
 export type UseBookshelfUpdaterParams = {
@@ -193,96 +156,196 @@ export function useBookshelfUpdater({
     runScrollClampAfterReconcile
   }
 
-  const onLibraryItemUpdated = useCallback((libraryItem: LibraryItem) => {
-    const rt = runtimeRef.current
-    if (libraryItem.libraryId !== rt.libraryId || rt.entityType !== 'items') return
-    reconcileUpdatedEntities(rt, [libraryItem])
-  }, [])
+  const pendingChangedIdsRef = useRef<Set<string>>(new Set())
 
-  const onLibraryItemsUpdated = useCallback((libraryItems: LibraryItem[]) => {
-    const rt = runtimeRef.current
-    const inLibrary = libraryItems.filter((li) => li.libraryId === rt.libraryId)
-    if (inLibrary.length === 0 || rt.entityType !== 'items') return
-    reconcileUpdatedEntities(rt, inLibrary)
-  }, [])
+  const triggerReconcile = useThrottledAsyncTask({
+    quietMs: RECONCILE_QUIET_MS,
+    cooldownMs: RECONCILE_COOLDOWN_MS,
+    resetKey: `${libraryId}:${entityType}`,
+    onReset: () => {
+      pendingChangedIdsRef.current.clear()
+    },
+    task: (isCurrent) => {
+      const pendingEntityIds = pendingChangedIdsRef.current
+      pendingChangedIdsRef.current = new Set()
 
-  const onLibraryItemAdded = useCallback((libraryItem: LibraryItem) => {
-    const rt = runtimeRef.current
-    if (libraryItem.libraryId !== rt.libraryId || rt.entityType !== 'items') return
-    reconcileVisiblePages(rt)
-  }, [])
+      const rt = runtimeRef.current
+      if (!rt.bookshelfLayoutReady || rt.isRandomSort) return null
 
-  const onLibraryItemsAdded = useCallback((libraryItems: LibraryItem[]) => {
-    const rt = runtimeRef.current
-    if (!libraryItems.some((li) => li.libraryId === rt.libraryId) || rt.entityType !== 'items') return
-    reconcileVisiblePages(rt)
-  }, [])
+      const layout = rt.layoutForReconcileRef.current
+      const onShelfChangedIds = new Set<string>()
+      for (const id of pendingEntityIds) {
+        if (isEntityOnBookshelf(layout, id)) onShelfChangedIds.add(id)
+      }
+      const changedIds = onShelfChangedIds.size > 0 ? onShelfChangedIds : undefined
+      const pages = getPagesForReconcile(layout, changedIds)
+      if (pages.length === 0) return null
 
-  const onLibraryItemRemoved = useCallback((payload: LibraryItemRemovedPayload) => {
-    const rt = runtimeRef.current
-    if (payload.libraryId !== rt.libraryId || rt.entityType !== 'items') return
-    reconcileVisiblePages(rt)
-  }, [])
+      const layoutWhenStarted = { ...layout }
+      return rt.reconcilePagesAfterUpdate(pages, changedIds).then((reconcileResult) => {
+        if (!isCurrent()) return
+        runtimeRef.current.runScrollClampAfterReconcile(reconcileResult, layoutWhenStarted)
+      })
+    },
+    onError: (err) => {
+      const error = err instanceof Error ? err : new Error(String(err))
+      console.error('useBookshelfUpdater: reconcile after update', error)
+    }
+  })
 
-  const onAuthorUpdated = useCallback((author: Author) => {
-    const rt = runtimeRef.current
-    if ((author.libraryId !== undefined && author.libraryId !== rt.libraryId) || rt.entityType !== 'authors') return
-    reconcileUpdatedEntities(rt, [author])
-  }, [])
+  /**
+   * Coalesces rapid socket events into throttled page reconciliations.
+   * Pass updated entities so any on-shelf cells receive fresh refs; omit for add/remove.
+   */
+  const scheduleReconcile = useCallback(
+    (entities?: { id: string }[]) => {
+      const rt = runtimeRef.current
+      if (!rt.bookshelfLayoutReady || rt.isRandomSort) return
+      if (entities) {
+        for (const entity of entities) {
+          pendingChangedIdsRef.current.add(entity.id)
+        }
+      }
+      triggerReconcile()
+    },
+    [triggerReconcile]
+  )
 
-  const onAuthorsNumBooksUpdated = useCallback((payload: AuthorsNumBooksUpdatedPayload) => {
-    const rt = runtimeRef.current
-    if (payload.libraryId !== rt.libraryId || rt.entityType !== 'authors' || payload.authors.length === 0) return
-    reconcileUpdatedEntities(rt, payload.authors)
-  }, [])
+  const onLibraryItemUpdated = useCallback(
+    (libraryItem: LibraryItem) => {
+      const rt = runtimeRef.current
+      if (libraryItem.libraryId !== rt.libraryId || rt.entityType !== 'items') return
+      scheduleReconcile([libraryItem])
+    },
+    [scheduleReconcile]
+  )
 
-  const onAuthorAdded = useCallback((author: Author) => {
-    const rt = runtimeRef.current
-    if ((author.libraryId !== undefined && author.libraryId !== rt.libraryId) || rt.entityType !== 'authors') return
-    reconcileVisiblePages(rt)
-  }, [])
+  const onLibraryItemsUpdated = useCallback(
+    (libraryItems: LibraryItem[]) => {
+      const rt = runtimeRef.current
+      const inLibrary = libraryItems.filter((li) => li.libraryId === rt.libraryId)
+      if (inLibrary.length === 0 || rt.entityType !== 'items') return
+      scheduleReconcile(inLibrary)
+    },
+    [scheduleReconcile]
+  )
 
-  const onAuthorRemoved = useCallback((payload: AuthorRemovedPayload) => {
-    const rt = runtimeRef.current
-    if (payload.libraryId !== rt.libraryId || rt.entityType !== 'authors') return
-    reconcileVisiblePages(rt)
-  }, [])
+  const onLibraryItemAdded = useCallback(
+    (libraryItem: LibraryItem) => {
+      const rt = runtimeRef.current
+      if (libraryItem.libraryId !== rt.libraryId || rt.entityType !== 'items') return
+      scheduleReconcile()
+    },
+    [scheduleReconcile]
+  )
 
-  const onCollectionUpdated = useCallback((collection: Collection) => {
-    const rt = runtimeRef.current
-    if (collection.libraryId !== rt.libraryId || rt.entityType !== 'collections') return
-    reconcileUpdatedEntities(rt, [collection])
-  }, [])
+  const onLibraryItemsAdded = useCallback(
+    (libraryItems: LibraryItem[]) => {
+      const rt = runtimeRef.current
+      if (!libraryItems.some((li) => li.libraryId === rt.libraryId) || rt.entityType !== 'items') return
+      scheduleReconcile()
+    },
+    [scheduleReconcile]
+  )
 
-  const onCollectionAdded = useCallback((collection: Collection) => {
-    const rt = runtimeRef.current
-    if (collection.libraryId !== rt.libraryId || rt.entityType !== 'collections') return
-    reconcileVisiblePages(rt)
-  }, [])
+  const onLibraryItemRemoved = useCallback(
+    (payload: LibraryItemRemovedPayload) => {
+      const rt = runtimeRef.current
+      if (payload.libraryId !== rt.libraryId || rt.entityType !== 'items') return
+      scheduleReconcile()
+    },
+    [scheduleReconcile]
+  )
 
-  const onCollectionRemoved = useCallback((collection: Collection) => {
-    const rt = runtimeRef.current
-    if (collection.libraryId !== rt.libraryId || rt.entityType !== 'collections') return
-    reconcileVisiblePages(rt)
-  }, [])
+  const onAuthorUpdated = useCallback(
+    (author: Author) => {
+      const rt = runtimeRef.current
+      if ((author.libraryId !== undefined && author.libraryId !== rt.libraryId) || rt.entityType !== 'authors') return
+      scheduleReconcile([author])
+    },
+    [scheduleReconcile]
+  )
 
-  const onPlaylistUpdated = useCallback((playlist: Playlist) => {
-    const rt = runtimeRef.current
-    if (playlist.libraryId !== rt.libraryId || playlist.userId !== rt.userId || rt.entityType !== 'playlists') return
-    reconcileUpdatedEntities(rt, [playlist])
-  }, [])
+  const onAuthorsNumBooksUpdated = useCallback(
+    (payload: AuthorsNumBooksUpdatedPayload) => {
+      const rt = runtimeRef.current
+      if (payload.libraryId !== rt.libraryId || rt.entityType !== 'authors' || payload.authors.length === 0) return
+      scheduleReconcile(payload.authors)
+    },
+    [scheduleReconcile]
+  )
 
-  const onPlaylistAdded = useCallback((playlist: Playlist) => {
-    const rt = runtimeRef.current
-    if (playlist.libraryId !== rt.libraryId || playlist.userId !== rt.userId || rt.entityType !== 'playlists') return
-    reconcileVisiblePages(rt)
-  }, [])
+  const onAuthorAdded = useCallback(
+    (author: Author) => {
+      const rt = runtimeRef.current
+      if ((author.libraryId !== undefined && author.libraryId !== rt.libraryId) || rt.entityType !== 'authors') return
+      scheduleReconcile()
+    },
+    [scheduleReconcile]
+  )
 
-  const onPlaylistRemoved = useCallback((playlist: Playlist) => {
-    const rt = runtimeRef.current
-    if (playlist.libraryId !== rt.libraryId || playlist.userId !== rt.userId || rt.entityType !== 'playlists') return
-    reconcileVisiblePages(rt)
-  }, [])
+  const onAuthorRemoved = useCallback(
+    (payload: AuthorRemovedPayload) => {
+      const rt = runtimeRef.current
+      if (payload.libraryId !== rt.libraryId || rt.entityType !== 'authors') return
+      scheduleReconcile()
+    },
+    [scheduleReconcile]
+  )
+
+  const onCollectionUpdated = useCallback(
+    (collection: Collection) => {
+      const rt = runtimeRef.current
+      if (collection.libraryId !== rt.libraryId || rt.entityType !== 'collections') return
+      scheduleReconcile([collection])
+    },
+    [scheduleReconcile]
+  )
+
+  const onCollectionAdded = useCallback(
+    (collection: Collection) => {
+      const rt = runtimeRef.current
+      if (collection.libraryId !== rt.libraryId || rt.entityType !== 'collections') return
+      scheduleReconcile()
+    },
+    [scheduleReconcile]
+  )
+
+  const onCollectionRemoved = useCallback(
+    (collection: Collection) => {
+      const rt = runtimeRef.current
+      if (collection.libraryId !== rt.libraryId || rt.entityType !== 'collections') return
+      scheduleReconcile()
+    },
+    [scheduleReconcile]
+  )
+
+  const onPlaylistUpdated = useCallback(
+    (playlist: Playlist) => {
+      const rt = runtimeRef.current
+      if (playlist.libraryId !== rt.libraryId || playlist.userId !== rt.userId || rt.entityType !== 'playlists') return
+      scheduleReconcile([playlist])
+    },
+    [scheduleReconcile]
+  )
+
+  const onPlaylistAdded = useCallback(
+    (playlist: Playlist) => {
+      const rt = runtimeRef.current
+      if (playlist.libraryId !== rt.libraryId || playlist.userId !== rt.userId || rt.entityType !== 'playlists') return
+      scheduleReconcile()
+    },
+    [scheduleReconcile]
+  )
+
+  const onPlaylistRemoved = useCallback(
+    (playlist: Playlist) => {
+      const rt = runtimeRef.current
+      if (playlist.libraryId !== rt.libraryId || playlist.userId !== rt.userId || rt.entityType !== 'playlists') return
+      scheduleReconcile()
+    },
+    [scheduleReconcile]
+  )
 
   useSocketEvent<LibraryItem>('item_updated', onLibraryItemUpdated, [onLibraryItemUpdated])
   useSocketEvent<LibraryItem[]>('items_updated', onLibraryItemsUpdated, [onLibraryItemsUpdated])
