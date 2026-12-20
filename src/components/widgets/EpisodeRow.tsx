@@ -14,7 +14,7 @@ import { formatJsDate } from '@/lib/datefns'
 import { sanitizeEpisodeDescriptionHtml } from '@/lib/episode'
 import { buildEpisodeQueueItem, buildPodcastEpisodesQueueFromIndex } from '@/lib/playerQueue'
 import { PodcastEpisode, PodcastLibraryItem } from '@/types/api'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 
 /** Fixed height of a single episode row (px). Used by EpisodeTable virtualizer and minHeight. */
 export const EPISODE_ROW_HEIGHT_PX = 176
@@ -59,7 +59,6 @@ export default function EpisodeRow({
   const t = useTypeSafeTranslations()
   const { setBoundModal } = useLibrary()
   const { userMediaProgress, userCanUpdate, userCanDelete, userCanDownload, userIsAdminOrUp } = useUser()
-  const [isHovering, setIsHovering] = useState(false)
   const clearBoundModal = useCallback(() => setBoundModal(null), [setBoundModal])
 
   const libraryItemId = libraryItem.id
@@ -150,7 +149,9 @@ export default function EpisodeRow({
 
   const publishedDate = episode.publishedAt ? formatJsDate(new Date(episode.publishedAt), dateFormat) : ''
 
-  const descriptionHtml = sanitizeEpisodeDescriptionHtml(episode.subtitle || episode.description || '')
+  const descriptionHtml = useMemo(() => sanitizeEpisodeDescriptionHtml(episode.subtitle || episode.description || ''), [episode.subtitle, episode.description])
+
+  const chapterCount = episode.numChapters ?? episode.chapters?.length ?? 0
 
   const handleRowClick = () => {
     onView(episode)
@@ -158,9 +159,10 @@ export default function EpisodeRow({
 
   return (
     <div
-      className="border-foreground/10 hover:bg-foreground/5 relative h-44 w-full overflow-hidden border-b px-2 py-2 transition-colors"
-      onMouseEnter={() => setIsHovering(true)}
-      onMouseLeave={() => setIsHovering(false)}
+      className="group border-foreground/10 hover:bg-foreground/5 relative h-44 w-full overflow-hidden border-b px-2 py-2 transition-colors"
+      // Reveal the checkbox with CSS hover rather than mouseenter state: on iPadOS 17, a tap whose synthesized
+      // mouseenter changes visible content is treated as a hover, so the first tap never clicks.
+      // Tailwind's hover variants only apply on hover-capable devices, and touch devices always show the checkbox.
     >
       {/* Screen readers open the episode with the title button, so the row is not exposed to them as clickable */}
       <div className="flex h-full flex-col rounded-sm" role="presentation" onClick={handleRowClick}>
@@ -205,9 +207,7 @@ export default function EpisodeRow({
                 <div className="flex w-full max-w-xl min-w-0 items-center gap-x-3 overflow-hidden pr-12">
                   {episode.season && <p className="text-foreground-muted shrink-0 text-sm">{t('LabelSeasonNumber', { 0: episode.season })}</p>}
                   {episode.episode && <p className="text-foreground-muted shrink-0 text-sm">{t('LabelEpisodeNumber', { 0: episode.episode })}</p>}
-                  {!!episode.chapters?.length && (
-                    <p className="text-foreground-muted shrink-0 text-sm">{t('LabelChapterCount', { 0: episode.chapters.length })}</p>
-                  )}
+                  {chapterCount > 0 && <p className="text-foreground-muted shrink-0 text-sm">{t('LabelChapterCount', { 0: chapterCount })}</p>}
                   {publishedDate && (
                     <p className="text-foreground-muted shrink-0 text-sm">
                       <span className="sm:hidden">{publishedDate}</span>
@@ -220,7 +220,7 @@ export default function EpisodeRow({
           </div>
 
           <div
-            className={`absolute top-1/2 right-2 z-10 flex shrink-0 -translate-y-1/2 items-center justify-center transition-opacity ${isHovering || isSelected || isSelectionMode ? 'opacity-100' : 'opacity-100 has-[:focus-visible]:opacity-100 md:opacity-0 md:has-[:focus-visible]:opacity-100'}`}
+            className={`absolute top-1/2 right-2 z-10 flex shrink-0 -translate-y-1/2 items-center justify-center transition-opacity ${isSelected || isSelectionMode ? 'opacity-100' : 'coarse-pointer:opacity-100 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:has-[:focus-visible]:opacity-100'}`}
             onKeyDown={(e) => {
               if (e.key === ' ') {
                 e.stopPropagation()

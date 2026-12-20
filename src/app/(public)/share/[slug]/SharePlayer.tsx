@@ -26,7 +26,7 @@ export default function SharePlayer({ slug, startTime: startTimeParam }: SharePl
   const unknownLabel = t('LabelUnknown')
   // Share data
   const [shareData, setShareData] = useState<MediaItemShareResponse | null>(null)
-  const [fetchError, setFetchError] = useState<string | null>(null)
+  const [fetchError, setFetchError] = useState<'not-found' | 'failed' | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
   // Player state
@@ -65,11 +65,7 @@ export default function SharePlayer({ slug, startTime: startTimeParam }: SharePl
 
         const response = await fetch(endpoint, { credentials: 'include' })
         if (!response.ok) {
-          if (response.status === 404) {
-            setFetchError('Media item not found or expired')
-          } else {
-            setFetchError(`Failed to load (${response.status})`)
-          }
+          setFetchError(response.status === 404 ? 'not-found' : 'failed')
           return
         }
 
@@ -80,7 +76,7 @@ export default function SharePlayer({ slug, startTime: startTimeParam }: SharePl
       } catch (err) {
         console.error('[SharePlayer] Failed to fetch share data:', err)
         if (!cancelled) {
-          setFetchError('Failed to load shared item')
+          setFetchError('failed')
         }
       } finally {
         if (!cancelled) {
@@ -437,6 +433,15 @@ export default function SharePlayer({ slug, startTime: startTimeParam }: SharePl
   // ============================================================================
 
   const volumeIcon = settings.volume === 0 ? 'volume_off' : settings.volume < 0.5 ? 'volume_down' : 'volume_up'
+  const volumeLabel = settings.volume === 0 ? t('LabelUnmute') : t('LabelMute')
+  const playbackRateLabel = t('AriaLabelPlaybackRateWithValue', { 0: settings.playbackRate })
+
+  const jumpLabel = (prefix: string, jumpTime: number) => {
+    const timeText = jumpTime <= 60 ? t('LabelTimeDurationXSeconds', { 0: jumpTime }) : t('LabelTimeDurationXMinutes', { 0: jumpTime / 60 })
+    return `${prefix} - ${timeText}`
+  }
+  const jumpBackwardLabel = jumpLabel(t('ButtonJumpBackward'), settings.jumpBackwardAmount)
+  const jumpForwardLabel = jumpLabel(t('ButtonJumpForward'), settings.jumpForwardAmount)
 
   const toggleMute = useCallback(() => {
     const newVol = playerSettings.toggleMute()
@@ -452,7 +457,7 @@ export default function SharePlayer({ slug, startTime: startTimeParam }: SharePl
       <div className="text-foreground page-bg-gradient bleed-mx flex h-dvh items-center justify-center" role="status" aria-live="polite">
         <div className="flex flex-col items-center gap-4">
           <LoadingSpinner size="la-2x" />
-          <p className="text-foreground-muted text-lg">Loading...</p>
+          <p className="text-foreground-muted text-lg">{t('MessageLoading')}</p>
         </div>
       </div>
     )
@@ -465,7 +470,7 @@ export default function SharePlayer({ slug, startTime: startTimeParam }: SharePl
           <span className="material-symbols text-foreground-subdued text-5xl" aria-hidden="true">
             error
           </span>
-          <p className="text-foreground-muted text-xl">{fetchError || 'Failed to load shared item'}</p>
+          <p className="text-foreground-muted text-xl">{fetchError === 'not-found' ? t('MessageLibraryItemNotFound') : t('MessageFailedToLoadData')}</p>
         </div>
       </div>
     )
@@ -485,7 +490,7 @@ export default function SharePlayer({ slug, startTime: startTimeParam }: SharePl
           )}
 
           {/* Title */}
-          <p className="text-foreground mb-1 line-clamp-2 text-center text-2xl font-semibold lg:text-3xl">{playbackSession.displayTitle || 'No title'}</p>
+          <p className="text-foreground mb-1 line-clamp-2 text-center text-2xl font-semibold lg:text-3xl">{playbackSession.displayTitle || unknownLabel}</p>
 
           {/* Author */}
           {playbackSession.displayAuthor && (
@@ -527,27 +532,18 @@ export default function SharePlayer({ slug, startTime: startTimeParam }: SharePl
 
             {/* Controls */}
             <div className="flex items-center justify-center gap-3 sm:gap-4">
-              {/* Volume */}
-              <Tooltip text="Volume" position="top">
-                <IconBtn
-                  borderless
-                  size="custom"
-                  className="w-9 text-2xl"
-                  ariaLabel={settings.volume === 0 ? t('LabelUnmute') : t('LabelMute')}
-                  onClick={toggleMute}
-                >
+              <Tooltip text={volumeLabel} position="top">
+                <IconBtn borderless size="custom" className="w-9 text-2xl" ariaLabel={volumeLabel} onClick={toggleMute}>
                   {volumeIcon}
                 </IconBtn>
               </Tooltip>
 
-              {/* Jump backward */}
-              <Tooltip text={`Jump back ${settings.jumpBackwardAmount}s`} position="top">
-                <IconBtn borderless size="custom" className="w-10 text-3xl" ariaLabel={t('ButtonJumpBackward')} onClick={jumpBackward}>
+              <Tooltip text={jumpBackwardLabel} position="top">
+                <IconBtn borderless size="custom" className="w-10 text-3xl" ariaLabel={jumpBackwardLabel} onClick={jumpBackward}>
                   replay
                 </IconBtn>
               </Tooltip>
 
-              {/* Play/Pause */}
               <IconBtn
                 borderless
                 size="custom"
@@ -560,18 +556,16 @@ export default function SharePlayer({ slug, startTime: startTimeParam }: SharePl
                 {isPlaying ? 'pause' : 'play_arrow'}
               </IconBtn>
 
-              {/* Jump forward */}
-              <Tooltip text={`Jump forward ${settings.jumpForwardAmount}s`} position="top">
-                <IconBtn borderless size="custom" className="w-10 text-3xl" ariaLabel={t('ButtonJumpForward')} onClick={jumpForward}>
+              <Tooltip text={jumpForwardLabel} position="top">
+                <IconBtn borderless size="custom" className="w-10 text-3xl" ariaLabel={jumpForwardLabel} onClick={jumpForward}>
                   forward_media
                 </IconBtn>
               </Tooltip>
 
-              {/* Playback rate */}
-              <Tooltip text="Playback speed" position="top">
+              <Tooltip text={playbackRateLabel} position="top">
                 <button
                   type="button"
-                  aria-label={t('AriaLabelPlaybackRateWithValue', { 0: settings.playbackRate })}
+                  aria-label={playbackRateLabel}
                   onClick={() => {
                     const rates = [0.5, 0.75, 1, 1.25, 1.5, 2]
                     const currentIdx = rates.indexOf(settings.playbackRate)
