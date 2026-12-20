@@ -62,7 +62,7 @@ describe('<ContextMenuDropdown />', () => {
       </div>
     )
     cy.get('button').should('be.disabled')
-    cy.get('button').should('have.class', 'disabled:cursor-not-allowed')
+    cy.get('button').should('have.css', 'cursor', 'not-allowed')
   })
 
   it('opens menu when clicked', () => {
@@ -135,7 +135,7 @@ describe('<ContextMenuDropdown />', () => {
     )
     cy.get('button').click()
     cy.get('[role="menu"]').should('be.visible')
-    cy.get('html').click()
+    cy.get('html').click({ force: true })
     cy.get('[role="menu"]').should('not.exist')
   })
 

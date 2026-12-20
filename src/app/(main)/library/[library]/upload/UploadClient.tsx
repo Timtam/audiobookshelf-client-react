@@ -462,7 +462,7 @@ export default function UploadClient() {
                               <TextInput value={item.author} onChange={(value) => handleItemPropertyChange(index, 'author', value)} />
                             </div>
                             <Tooltip text={t('LabelUploaderItemFetchMetadataHelp')}>
-                              <IconBtn ariaLabel={t('LabelAutoFetchMetadata')} onClick={() => handleFetchMetadata(index)}>
+                              <IconBtn ariaLabel={t('LabelUploaderItemFetchMetadataHelp')} onClick={() => handleFetchMetadata(index)}>
                                 sync
                               </IconBtn>
                             </Tooltip>

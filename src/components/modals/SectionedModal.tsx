@@ -6,7 +6,6 @@ import { useTabs } from '@/hooks/useTabs'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { mergeClasses } from '@/lib/merge-classes'
 import { useEffect, useState, type ReactNode } from 'react'
-import Modal, { type ModalProps } from './Modal'
 
 export interface Section {
   id: string
@@ -15,7 +14,7 @@ export interface Section {
 }
 
 /** Fixed panel height for sectioned modals */
-export const SECTIONED_MODAL_STABLE_HEIGHT_CLASS = 'h-[min(50rem,85vh)] max-h-[85vh]'
+const SECTIONED_MODAL_STABLE_HEIGHT_CLASS = 'h-[min(50rem,85vh)] max-h-[85vh]'
 
 export interface SectionedModalBodyProps {
   sections: Section[]
@@ -144,61 +143,5 @@ export function SectionedModalBody({
         {children}
       </div>
     </div>
-  )
-}
-
-export type SectionedModalProps = Omit<ModalProps, 'children'> &
-  Omit<SectionedModalBodyProps, 'className'> & {
-    bodyClassName?: string
-  }
-
-/**
- * Modal with section navigation. Desktop: left rail. Mobile: hub list with drill-in and Back.
- * Section panel height is fixed so switching sections does not resize the modal.
- */
-export default function SectionedModal({
-  isOpen,
-  processing,
-  persistent,
-  zIndexClass,
-  bgOpacityClass,
-  outerContent,
-  sideNavigation,
-  onClose,
-  className,
-  style,
-  sections,
-  selectedSection,
-  onSectionChange,
-  onRequestHubBack,
-  initialSection,
-  children,
-  bodyClassName
-}: SectionedModalProps) {
-  return (
-    <Modal
-      isOpen={isOpen}
-      processing={processing}
-      persistent={persistent}
-      zIndexClass={zIndexClass}
-      bgOpacityClass={bgOpacityClass}
-      outerContent={outerContent}
-      sideNavigation={sideNavigation}
-      onClose={onClose}
-      className={className}
-      style={style}
-    >
-      <SectionedModalBody
-        sections={sections}
-        selectedSection={selectedSection}
-        onSectionChange={onSectionChange}
-        onRequestHubBack={onRequestHubBack}
-        isOpen={isOpen}
-        initialSection={initialSection}
-        className={bodyClassName}
-      >
-        {children}
-      </SectionedModalBody>
-    </Modal>
   )
 }

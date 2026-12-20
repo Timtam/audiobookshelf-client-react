@@ -193,18 +193,29 @@ function editReleaseNotes(draft, tag) {
   }
 
   const tmpPath = path.join(os.tmpdir(), `release-notes-${tag}-${process.pid}.md`)
-  const header = `<!--\nRelease notes for ${tag}. Save and close this file to continue.\nDelete all content (or leave only comments) to abort the release.\n-->\n\n`
-  fs.writeFileSync(tmpPath, `${header}${draft}\n`, 'utf8')
+  const header = `<!--\nRelease notes for ${tag}. Save and close this file to continue.\nDelete everything below this comment to abort the release.\n-->`
+  fs.writeFileSync(tmpPath, `${header}\n\n${draft}\n`, 'utf8')
 
   try {
     const result = spawnSync(`${editor} "${tmpPath}"`, { cwd: root, stdio: 'inherit', shell: true })
-    if (result.error) fail(`Failed to launch editor (${editor}): ${result.error.message}`)
-    if (result.status !== 0) fail(`Editor exited with status ${result.status}. Aborting release.`)
+    const editorHelp = [
+      `Could not open release notes in the git editor: ${editor}`,
+      'Make sure git core.editor (or GIT_EDITOR / VISUAL / EDITOR) names a command that exists and waits for the file to close, e.g.:',
+      '  git config --global core.editor "code --wait"',
+      'Or skip the editor with --notes "<text>", --notes-file <path>, or --yes (uses the generated draft as-is).'
+    ].join('\n')
+    if (result.error) fail(`${editorHelp}\nDetails: ${result.error.message}`)
+    // With shell: true a missing command doesn't set result.error: sh exits 127, while cmd.exe exits 1
+    // (indistinguishable from a normal editor failure, so that case falls through to the generic message below).
+    if (result.status === 127) fail(editorHelp)
+    if (result.status !== 0) {
+      const how = result.signal ? `was terminated by ${result.signal}` : `exited with status ${result.status}`
+      fail(`Editor ${how}. Aborting release.\n\nIf the editor never opened:\n${editorHelp}`)
+    }
 
-    const edited = fs
-      .readFileSync(tmpPath, 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .trim()
+    // Remove only the instructions header written above; everything else is kept as typed.
+    const content = fs.readFileSync(tmpPath, 'utf8').replace(/\r\n/g, '\n').trim()
+    const edited = (content.startsWith(header) ? content.slice(header.length) : content).trim()
     if (!edited) fail('Release notes are empty. Aborting release.')
     return edited
   } finally {

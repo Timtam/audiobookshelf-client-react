@@ -25,8 +25,8 @@ export default function MoreInfoIcon({ moreInfoUrl, size = 'lg', position = 'rig
         href={moreInfoUrl}
         target="_blank"
         rel="noreferrer"
+        aria-label={t('LabelClickForMoreInfo')}
         className="text-foreground-muted hover:text-foreground inline-flex leading-0"
-        aria-label={t('LabelMoreInfo')}
       >
         <span className={mergeClasses('material-symbols', iconClassMap[size])} aria-hidden="true">
           help_outline

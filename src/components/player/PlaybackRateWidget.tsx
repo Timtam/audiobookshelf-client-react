@@ -241,7 +241,7 @@ export default function PlaybackRateWidget({ playerHandler, onOpenChange, trigge
       {/* Increment/decrement row */}
       <div className="flex items-center gap-2">
         {/* Minus button */}
-        <IconBtn ariaLabel={t('LabelDecreasePlaybackRate')} disabled={!canDecrement} onClick={handleDecrement}>
+        <IconBtn disabled={!canDecrement} ariaLabel={t('AriaLabelDecreasePlaybackRate')} onClick={handleDecrement}>
           remove
         </IconBtn>
 
@@ -251,7 +251,7 @@ export default function PlaybackRateWidget({ playerHandler, onOpenChange, trigge
         </div>
 
         {/* Plus button */}
-        <IconBtn ariaLabel={t('LabelIncreasePlaybackRate')} disabled={!canIncrement} onClick={handleIncrement}>
+        <IconBtn disabled={!canIncrement} ariaLabel={t('AriaLabelIncreasePlaybackRate')} onClick={handleIncrement}>
           add
         </IconBtn>
       </div>
