@@ -141,8 +141,9 @@ export default function PlaybackRateWidget({ playerHandler, onOpenChange, trigge
       e.stopPropagation()
       close()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Capture phase, so an open e-reader under the popover does not get the same Escape
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [isOpen, close])
 
   const toggleOpen = () => {
